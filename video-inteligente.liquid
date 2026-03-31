@@ -1,0 +1,179 @@
+{%- style -%}
+  .smart-video-{{ section.id }} {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    background-color: {{ section.settings.bg_color }};
+    margin: {{ section.settings.margin_v }}px 0;
+  }
+  .smart-video-{{ section.id }} video {
+    width: {{ section.settings.video_width }}%;
+    height: auto;
+    display: block;
+  }
+
+  /* Control de visibilidad CSS para evitar saltos visuales */
+  {% if section.settings.display_device == 'desktop' %}
+    @media screen and (max-width: 768px) { .smart-video-{{ section.id }} { display: none !important; } }
+  {% elsif section.settings.display_device == 'mobile' %}
+    @media screen and (min-width: 769px) { .smart-video-{{ section.id }} { display: none !important; } }
+  {% endif %}
+{%- endstyle -%}
+
+<div class="smart-video-{{ section.id }}" id="video-wrap-{{ section.id }}">
+  <div id="video-target-{{ section.id }}" style="width: 100%; text-align: center;">
+    {%- if request.design_mode -%}
+      <div style="padding: 20px; border: 1px dashed #ccc; background: #fafafa; color: #666;">
+        🎬 <strong>Video Híbrido:</strong> {{ section.settings.display_device | upcase }}
+        <br><small>Se cargará el recurso específico según el ancho de pantalla.</small>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+<script>
+  (function() {
+    function initHybridVideo() {
+      const target = document.getElementById('video-target-{{ section.id }}');
+      const deviceSetting = "{{ section.settings.display_device }}";
+      
+      // URLs de Videos
+      const videoDesktop = "{{ section.settings.video_desktop | escape }}";
+      const videoMobile = "{{ section.settings.video_mobile | escape }}";
+      
+      // URLs de Posters (Imágenes de precarga)
+      const posterDesktop = "{% if section.settings.poster_desktop != blank %}{{ section.settings.poster_desktop | image_url: width: 1920 }}{% endif %}";
+      const posterMobile = "{% if section.settings.poster_mobile != blank %}{{ section.settings.poster_mobile | image_url: width: 800 }}{% endif %}";
+      
+      const isDesktop = window.innerWidth > 768;
+      const isMobile = window.innerWidth <= 768;
+
+      let finalVideoUrl = "";
+      let finalPosterUrl = "";
+
+      // Selección lógica de recursos
+      if (isDesktop && (deviceSetting === 'desktop' || deviceSetting === 'both')) {
+        finalVideoUrl = videoDesktop;
+        finalPosterUrl = posterDesktop;
+      } else if (isMobile && (deviceSetting === 'mobile' || deviceSetting === 'both')) {
+        finalVideoUrl = videoMobile !== "" ? videoMobile : videoDesktop; // Si no hay video móvil, usa el de desktop
+        finalPosterUrl = posterMobile !== "" ? posterMobile : posterDesktop;
+      }
+
+      if (finalVideoUrl !== "") {
+        // Evitar recarga innecesaria si el video ya es el correcto
+        if (target.querySelector('video')?.dataset.loadedUrl === finalVideoUrl) return;
+
+        let videoHTML = `<video autoplay muted loop playsinline preload="auto" data-loaded-url="${finalVideoUrl}"`;
+        if (finalPosterUrl !== "") {
+          videoHTML += ` poster="${finalPosterUrl}"`;
+        }
+        videoHTML += `>`;
+        videoHTML += `<source src="${finalVideoUrl}" type="video/mp4">`;
+        videoHTML += `</video>`;
+        
+        target.innerHTML = videoHTML;
+      } else {
+        target.innerHTML = ""; 
+      }
+    }
+
+    window.addEventListener('load', initHybridVideo);
+    // Debounce para el resize (evita ejecuciones excesivas)
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(initHybridVideo, 200);
+    });
+    document.addEventListener('shopify:section:load', initHybridVideo);
+    initHybridVideo();
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Video Inteligente Pro",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Configuración de Pantalla"
+    },
+    {
+      "type": "select",
+      "id": "display_device",
+      "label": "Mostrar bloque en:",
+      "default": "both",
+      "options": [
+        { "value": "desktop", "label": "Solo Escritorio" },
+        { "value": "mobile", "label": "Solo Móvil" },
+        { "value": "both", "label": "Ambos (con archivos distintos)" }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Recursos para ESCRITORIO"
+    },
+    {
+      "type": "url",
+      "id": "video_desktop",
+      "label": "Video MP4 (Desktop)",
+      "info": "Recomendado: Horizontal 16:9"
+    },
+    {
+      "type": "image_picker",
+      "id": "poster_desktop",
+      "label": "Imagen Precarga (Desktop)"
+    },
+    {
+      "type": "header",
+      "content": "Recursos para MÓVIL"
+    },
+    {
+      "type": "url",
+      "id": "video_mobile",
+      "label": "Video MP4 (Móvil)",
+      "info": "Recomendado: Vertical 9:16. Si queda vacío, usará el de Desktop."
+    },
+    {
+      "type": "image_picker",
+      "id": "poster_mobile",
+      "label": "Imagen Precarga (Móvil)"
+    },
+    {
+      "type": "header",
+      "content": "Diseño y Estilo"
+    },
+    {
+      "type": "range",
+      "id": "video_width",
+      "min": 10,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "label": "Ancho del video",
+      "default": 100
+    },
+    {
+      "type": "range",
+      "id": "margin_v",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "px",
+      "label": "Margen Vertical",
+      "default": 20
+    },
+    {
+      "type": "color",
+      "id": "bg_color",
+      "label": "Fondo de sección",
+      "default": "transparent"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Video Inteligente Pro"
+    }
+  ]
+}
+{% endschema %}
